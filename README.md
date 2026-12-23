@@ -108,6 +108,17 @@ ghp mv 123456789 done
 ghp mv 123456789 "in progress"
 ```
 
+### Reorder Item
+
+Move an item to the top of the project, or to the position right after another item:
+
+```bash
+ghp reorder 123456789 --top
+ghp reorder 123456789 --after 987654321
+```
+
+The order belongs to the whole project, so `--top` places the item above every other item, not only those with the same status. `ghp ls` lists items in this order.
+
 ### Archive / Delete
 
 ```bash

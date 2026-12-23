@@ -72,6 +72,8 @@ Usage:
   ghp show <id>
   ghp edit <id> [--title "..."] [--body "..."] [--status done]
   ghp mv <id> <status>
+  ghp reorder <id> --top
+  ghp reorder <id> --after <id>
   ghp archive <id>
   ghp delete <id>
   ghp id <id>
@@ -708,6 +710,37 @@ async function cmdMv(args: string[]): Promise<void> {
   console.log(`Moved ${pvti} -> ${args[1]}`);
 }
 
+async function cmdReorder(args: string[]): Promise<void> {
+  const parsed = parseCommandArgs(args, {
+    valueFlags: new Map([["--after", "after"]]),
+    booleanFlags: new Map([["--top", "top"]]),
+  });
+  const after = parsed.values.after;
+  const top = Boolean(parsed.booleans.top);
+  if (parsed.positionals.length !== 1 || top === Boolean(after)) {
+    throw new Error("Usage: ghp reorder <id> (--top | --after <id>)");
+  }
+
+  const cfg = loadConfig();
+  const pvti = resolveId(cfg, parsed.positionals[0]);
+  const variables: Record<string, string> = { projectId: cfg.project_node_id, itemId: pvti };
+  if (after) {
+    variables.afterId = resolveId(cfg, after);
+  }
+
+  // The API moves the item to the top when afterId is omitted.
+  const query = `
+    mutation($projectId: ID!, $itemId: ID!, $afterId: ID) {
+        updateProjectV2ItemPosition(
+            input: { projectId: $projectId, itemId: $itemId, afterId: $afterId }
+        ) {
+            clientMutationId
+        }
+    }`;
+  await ghGraphql(query, variables);
+  console.log(`Moved ${pvti} ${after ? `after ${variables.afterId}` : "to top"}`);
+}
+
 async function cmdArchive(args: string[]): Promise<void> {
   if (args.length !== 1) {
     throw new Error("Usage: ghp archive <id>");
@@ -814,6 +847,9 @@ async function main(): Promise<void> {
       break;
     case "mv":
       await cmdMv(args);
+      break;
+    case "reorder":
+      await cmdReorder(args);
       break;
     case "archive":
       await cmdArchive(args);
