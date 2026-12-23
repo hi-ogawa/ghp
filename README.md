@@ -73,7 +73,7 @@ ghp ls --json
 ghp ls -L 200
 ```
 
-Items are listed in the project's manual order, which `ghp reorder` changes. The table has an Area column when the project has a single-select field named `Area`. The `--json` output always includes `area`, which is empty when the item has no area.
+The table has an Area column when the project has a single-select field named `Area`. The `--json` output always includes `area`, which is empty when the item has no area.
 
 ### Show Item
 
@@ -115,17 +115,6 @@ Do not put Markdown with backticks inside a double-quoted shell argument directl
 ghp mv 123456789 done
 ghp mv 123456789 "in progress"
 ```
-
-### Reorder Item
-
-Move an item to the top of the project, or to the position right after another item:
-
-```bash
-ghp reorder 123456789 --top
-ghp reorder 123456789 --after 987654321
-```
-
-The order belongs to the whole project, so `--top` places the item above every other item, not only those with the same status.
 
 ### Archive / Delete
 
