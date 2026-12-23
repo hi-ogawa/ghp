@@ -40,6 +40,8 @@ type Item = {
 };
 
 const DEFAULT_LIMIT = 100;
+// GitHub rejects connection requests for more than 100 records.
+const MAX_PAGE_SIZE = 100;
 
 const ITEM_FIELDS_FRAGMENT = `
     id
@@ -327,31 +329,39 @@ async function itemListGraphql(
   queryFilter?: string,
 ): Promise<[Item[], number]> {
   const query = `
-    query($projectId: ID!, $limit: Int!, $filter: String) {
+    query($projectId: ID!, $first: Int!, $after: String, $filter: String) {
         node(id: $projectId) {
             ... on ProjectV2 {
-                items(first: $limit, query: $filter) {
+                items(first: $first, after: $after, query: $filter) {
                     totalCount
+                    pageInfo { hasNextPage endCursor }
                     nodes { ${ITEM_FIELDS_FRAGMENT} }
                 }
             }
         }
     }`;
 
-  const variables: Record<string, string | number> = { projectId: cfg.project_node_id, limit };
+  const variables: Record<string, string | number> = { projectId: cfg.project_node_id };
   if (queryFilter) {
     variables.filter = queryFilter;
   }
 
-  const data = await ghGraphql(query, variables);
-  const itemsData = data.data?.node?.items;
-  if (!itemsData) {
-    throw new Error("Project items not found in GraphQL response");
+  const items: Item[] = [];
+  while (true) {
+    variables.first = Math.min(limit - items.length, MAX_PAGE_SIZE);
+    const data = await ghGraphql(query, variables);
+    const itemsData = data.data?.node?.items;
+    if (!itemsData) {
+      throw new Error("Project items not found in GraphQL response");
+    }
+    for (const node of itemsData.nodes || []) {
+      items.push(gqlItemToDict(node, cfg));
+    }
+    if (items.length >= limit || !itemsData.pageInfo.hasNextPage) {
+      return [items, Number(itemsData.totalCount || 0)];
+    }
+    variables.after = String(itemsData.pageInfo.endCursor);
   }
-  return [
-    (itemsData.nodes || []).map((node: JsonObject) => gqlItemToDict(node, cfg)),
-    Number(itemsData.totalCount || 0),
-  ];
 }
 
 async function itemGetGraphql(cfg: Config, pvti: string): Promise<Item> {
