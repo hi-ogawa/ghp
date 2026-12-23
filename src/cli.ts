@@ -28,6 +28,7 @@ type Item = {
   id: string;
   title: string;
   status: string;
+  area: string;
   content: {
     id: string;
     title: string;
@@ -67,10 +68,10 @@ function usage(): string {
 Usage:
   ghp status
   ghp setup <project-url>
-  ghp add "task title" [--body "..."] [--status backlog] [--priority p1]
+  ghp add "task title" [--body "..."] [--status backlog] [--priority p1] [--field area=work]
   ghp ls [--query "status:Backlog"] [--limit 100] [--json]
   ghp show <id>
-  ghp edit <id> [--title "..."] [--body "..."] [--status done]
+  ghp edit <id> [--title "..."] [--body "..."] [--status done] [--field area=work]
   ghp mv <id> <status>
   ghp archive <id>
   ghp delete <id>
@@ -286,10 +287,14 @@ function projectItemUrl(cfg: Config, node: JsonObject): string {
 
 function gqlItemToDict(node: JsonObject, cfg: Config): Item {
   let status = "";
+  let area = "";
   for (const fieldValue of node.fieldValues?.nodes || []) {
     const field = fieldValue.field || {};
     if (field.name === "Status") {
       status = fieldValue.name || "";
+    }
+    if (field.name?.toLowerCase() === "area") {
+      area = fieldValue.name || "";
     }
   }
 
@@ -298,6 +303,7 @@ function gqlItemToDict(node: JsonObject, cfg: Config): Item {
     id: String(node.id || ""),
     title: String(content.title || ""),
     status,
+    area,
     content: {
       id: String(content.id || ""),
       title: String(content.title || ""),
@@ -399,13 +405,38 @@ function resolveFieldOption(cfg: Config, fieldName: string, optionName: string):
   );
 }
 
-async function setField(
-  cfg: Config,
-  pvti: string,
-  fieldName: string,
-  optionName: string,
-): Promise<void> {
-  const [fieldId, optionId] = resolveFieldOption(cfg, fieldName, optionName);
+type FieldEdit = {
+  name: string;
+  value: string;
+  fieldId: string;
+  optionId: string;
+};
+
+function resolveFieldEdit(cfg: Config, name: string, value: string): FieldEdit {
+  const [fieldId, optionId] = resolveFieldOption(cfg, name, value);
+  return { name: name.toLowerCase(), value, fieldId, optionId };
+}
+
+function resolveFieldEdits(cfg: Config, parsed: ParsedArgs): FieldEdit[] {
+  const edits: FieldEdit[] = [];
+  for (const name of ["status", "priority"]) {
+    if (parsed.values[name]) {
+      edits.push(resolveFieldEdit(cfg, name, parsed.values[name]));
+    }
+  }
+  for (const arg of parsed.lists.field || []) {
+    const separator = arg.indexOf("=");
+    if (separator < 1) {
+      throw new Error(`Expected --field <name>=<value>, got: ${arg}`);
+    }
+    const name = arg.slice(0, separator).trim();
+    const value = arg.slice(separator + 1).trim();
+    edits.push(resolveFieldEdit(cfg, name, value));
+  }
+  return edits;
+}
+
+async function setField(cfg: Config, pvti: string, edit: FieldEdit): Promise<void> {
   await gh(
     "item-edit",
     "--id",
@@ -413,9 +444,9 @@ async function setField(
     "--project-id",
     cfg.project_node_id,
     "--field-id",
-    fieldId,
+    edit.fieldId,
     "--single-select-option-id",
-    optionId,
+    edit.optionId,
   );
 }
 
@@ -540,14 +571,19 @@ async function cmdAdd(args: string[]): Promise<void> {
       ["--priority", "priority"],
       ["-p", "priority"],
     ]),
+    listFlags: new Map([
+      ["--field", "field"],
+      ["-f", "field"],
+    ]),
   });
   if (parsed.positionals.length !== 1) {
     throw new Error(
-      'Usage: ghp add "task title" [--body "..."] [--status backlog] [--priority p1]',
+      'Usage: ghp add "task title" [--body "..."] [--status backlog] [--priority p1] [--field area=work]',
     );
   }
 
   const cfg = loadConfig();
+  const fieldEdits = resolveFieldEdits(cfg, parsed);
   const title = parsed.positionals[0];
   const isUrl = title.startsWith("https://");
 
@@ -577,22 +613,16 @@ async function cmdAdd(args: string[]): Promise<void> {
   const item = JSON.parse(raw) as JsonObject;
   const pvti = String(item.id);
 
-  if (parsed.values.status) {
-    await setField(cfg, pvti, "status", parsed.values.status);
-  }
-  if (parsed.values.priority) {
-    await setField(cfg, pvti, "priority", parsed.values.priority);
+  for (const edit of fieldEdits) {
+    await setField(cfg, pvti, edit);
   }
 
   const result: JsonObject = { id: pvti };
   if (!isUrl) {
     result.title = title;
   }
-  if (parsed.values.status) {
-    result.status = parsed.values.status;
-  }
-  if (parsed.values.priority) {
-    result.priority = parsed.values.priority;
+  for (const edit of fieldEdits) {
+    result[edit.name] = edit.value;
   }
   console.log(JSON.stringify(result, null, 2));
 }
@@ -625,11 +655,14 @@ async function cmdLs(args: string[]): Promise<void> {
   if (parsed.booleans.json) {
     console.log(JSON.stringify(items, null, 2));
   } else {
-    console.log(`  ${"ID".padEnd(12)} ${"Status".padEnd(16)} ${"Kind".padEnd(6)} Title`);
+    const areaColumn = (value: string) => (cfg.fields.area ? `${value.padEnd(12)} ` : "");
+    console.log(
+      `  ${"ID".padEnd(12)} ${"Status".padEnd(16)} ${areaColumn("Area")}${"Kind".padEnd(6)} Title`,
+    );
     for (const item of items) {
       const itemId = item.id.startsWith("PVTI_") ? String(pvtiToItemid(item.id)) : "";
       console.log(
-        `  ${itemId.padEnd(12)} ${item.status.padEnd(16)} ${itemContentKind(item).padEnd(6)} ${item.title}`,
+        `  ${itemId.padEnd(12)} ${item.status.padEnd(16)} ${areaColumn(item.area)}${itemContentKind(item).padEnd(6)} ${item.title}`,
       );
     }
   }
@@ -661,13 +694,20 @@ async function cmdEdit(args: string[]): Promise<void> {
       ["--priority", "priority"],
       ["-p", "priority"],
     ]),
+    listFlags: new Map([
+      ["--field", "field"],
+      ["-f", "field"],
+    ]),
   });
   if (parsed.positionals.length !== 1) {
-    throw new Error('Usage: ghp edit <id> [--title "..."] [--body "..."] [--status done]');
+    throw new Error(
+      'Usage: ghp edit <id> [--title "..."] [--body "..."] [--status done] [--field area=work]',
+    );
   }
 
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
+  const fieldEdits = resolveFieldEdits(cfg, parsed);
 
   if (parsed.values.title || parsed.values.body) {
     const item = await itemGetGraphql(cfg, pvti);
@@ -688,11 +728,8 @@ async function cmdEdit(args: string[]): Promise<void> {
     await gh(...editArgs);
   }
 
-  if (parsed.values.status) {
-    await setField(cfg, pvti, "status", parsed.values.status);
-  }
-  if (parsed.values.priority) {
-    await setField(cfg, pvti, "priority", parsed.values.priority);
+  for (const edit of fieldEdits) {
+    await setField(cfg, pvti, edit);
   }
 
   console.log(`Updated ${pvti}`);
@@ -704,7 +741,7 @@ async function cmdMv(args: string[]): Promise<void> {
   }
   const cfg = loadConfig();
   const pvti = resolveId(cfg, args[0]);
-  await setField(cfg, pvti, "status", args[1]);
+  await setField(cfg, pvti, resolveFieldEdit(cfg, "status", args[1]));
   console.log(`Moved ${pvti} -> ${args[1]}`);
 }
 
@@ -747,29 +784,35 @@ function cmdId(args: string[]): void {
 
 type ParseOptions = {
   valueFlags?: Map<string, string>;
+  listFlags?: Map<string, string>;
   booleanFlags?: Map<string, string>;
 };
 
 type ParsedArgs = {
   positionals: string[];
   values: Record<string, string>;
+  lists: Record<string, string[]>;
   booleans: Record<string, boolean>;
 };
 
 function parseCommandArgs(args: string[], options: ParseOptions): ParsedArgs {
   const valueFlags = options.valueFlags || new Map();
+  const listFlags = options.listFlags || new Map();
   const booleanFlags = options.booleanFlags || new Map();
-  const parsed: ParsedArgs = { positionals: [], values: {}, booleans: {} };
+  const parsed: ParsedArgs = { positionals: [], values: {}, lists: {}, booleans: {} };
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (valueFlags.has(arg)) {
-      const key = valueFlags.get(arg)!;
+    if (valueFlags.has(arg) || listFlags.has(arg)) {
       const value = args[i + 1];
       if (value === undefined) {
         throw new Error(`Missing value for ${arg}`);
       }
-      parsed.values[key] = value;
+      if (listFlags.has(arg)) {
+        (parsed.lists[listFlags.get(arg)!] ??= []).push(value);
+      } else {
+        parsed.values[valueFlags.get(arg)!] = value;
+      }
       i += 1;
       continue;
     }
