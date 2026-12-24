@@ -69,13 +69,16 @@ Usage:
   ghp status
   ghp setup <project-url>
   ghp add "task title" [--body "..."] [--status backlog] [--priority p1] [--field area=work]
-  ghp ls [--query "status:Backlog"] [--limit 100] [--json]
-  ghp show <id>
+  ghp ls [--query "status:Backlog"] [--limit 100] [--json] [--area work|all]
+  ghp show <id> [--area work|all]
   ghp edit <id> [--title "..."] [--body "..."] [--status done] [--field area=work]
   ghp mv <id> <status>
   ghp archive <id>
   ghp delete <id>
   ghp id <id>
+
+Environment:
+  GHP_AREA  Default area for ls, show, and add, such as "work"
 
 Full guide:
   ${fileURLToPath(new URL("../README.md", import.meta.url))}
@@ -116,6 +119,29 @@ function saveConfig(config: Config): void {
   const path = configPath();
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+// Area that reads are limited to, or undefined for every area.
+// `--area` overrides GHP_AREA, and `--area all` turns the filter off.
+function resolveArea(cfg: Config, flag: string | undefined): string | undefined {
+  const value = (flag ?? process.env.GHP_AREA ?? "").trim();
+  if (!value || value.toLowerCase() === "all") {
+    return undefined;
+  }
+  const source = flag === undefined ? `GHP_AREA=${value}` : `--area ${value}`;
+  const field = cfg.fields.area;
+  if (!field) {
+    throw new Error(`${source} is set, but the project has no Area field`);
+  }
+  const option = Object.keys(field.options).find(
+    (name) => name.toLowerCase() === value.toLowerCase(),
+  );
+  if (!option) {
+    throw new Error(
+      `Unknown Area option in ${source}\nValid: ${Object.keys(field.options).join(", ")}, all`,
+    );
+  }
+  return option;
 }
 
 function readJsonFile(path: string): JsonObject {
@@ -461,6 +487,10 @@ function cmdStatus(): void {
     console.log("Project: not configured");
   }
   console.log(`Config:  ${path}${hasConfig ? "" : " (missing)"}`);
+  if (cfg) {
+    const area = resolveArea(cfg, undefined);
+    console.log(`Area:    ${area ? `${area} (GHP_AREA)` : "all"}`);
+  }
 
   const fields = cfg?.fields || {};
   const entries = Object.entries(fields);
@@ -584,6 +614,10 @@ async function cmdAdd(args: string[]): Promise<void> {
 
   const cfg = loadConfig();
   const fieldEdits = resolveFieldEdits(cfg, parsed);
+  const area = resolveArea(cfg, undefined);
+  if (area && !fieldEdits.some((edit) => edit.name === "area")) {
+    fieldEdits.push(resolveFieldEdit(cfg, "area", area));
+  }
   const title = parsed.positionals[0];
   const isUrl = title.startsWith("https://");
 
@@ -634,6 +668,7 @@ async function cmdLs(args: string[]): Promise<void> {
       ["-q", "query"],
       ["--limit", "limit"],
       ["-L", "limit"],
+      ["--area", "area"],
     ]),
     booleanFlags: new Map([
       ["--json", "json"],
@@ -641,7 +676,9 @@ async function cmdLs(args: string[]): Promise<void> {
     ]),
   });
   if (parsed.positionals.length !== 0) {
-    throw new Error('Usage: ghp ls [--query "status:Backlog"] [--limit 100] [--json]');
+    throw new Error(
+      'Usage: ghp ls [--query "status:Backlog"] [--limit 100] [--json] [--area work|all]',
+    );
   }
 
   const limit = parsed.values.limit ? Number.parseInt(parsed.values.limit, 10) : DEFAULT_LIMIT;
@@ -650,10 +687,19 @@ async function cmdLs(args: string[]): Promise<void> {
   }
 
   const cfg = loadConfig();
-  const [items, total] = await itemListGraphql(cfg, limit, parsed.values.query);
+  const area = resolveArea(cfg, parsed.values.area);
+  const query = area
+    ? `area:${JSON.stringify(area)} ${parsed.values.query || ""}`.trim()
+    : parsed.values.query;
+  const [fetched, total] = await itemListGraphql(cfg, limit, query);
+  // The qualifier above narrows the request, but an `OR` in the user's query
+  // can widen it again, so the result is checked here too.
+  const items = area ? fetched.filter((item) => item.area === area) : fetched;
 
   if (parsed.booleans.json) {
     console.log(JSON.stringify(items, null, 2));
+  } else if (items.length === 0) {
+    console.log(area ? `No items in area ${area}.` : "No items.");
   } else {
     const areaColumn = (value: string) => (cfg.fields.area ? `${value.padEnd(12)} ` : "");
     console.log(
@@ -673,12 +719,19 @@ async function cmdLs(args: string[]): Promise<void> {
 }
 
 async function cmdShow(args: string[]): Promise<void> {
-  if (args.length !== 1) {
-    throw new Error("Usage: ghp show <id>");
+  const parsed = parseCommandArgs(args, {
+    valueFlags: new Map([["--area", "area"]]),
+  });
+  if (parsed.positionals.length !== 1) {
+    throw new Error("Usage: ghp show <id> [--area work|all]");
   }
   const cfg = loadConfig();
-  const pvti = resolveId(cfg, args[0]);
+  const area = resolveArea(cfg, parsed.values.area);
+  const pvti = resolveId(cfg, parsed.positionals[0]);
   const item = await itemGetGraphql(cfg, pvti);
+  if (area && item.area !== area) {
+    throw new Error(`Item is not in area ${area}: ${parsed.positionals[0]}`);
+  }
   console.log(JSON.stringify(item, null, 2));
 }
 

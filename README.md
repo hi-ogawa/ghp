@@ -32,6 +32,23 @@ Config is stored at `$GHP_CONFIG` when set, otherwise at:
 ~/.config/ghp/config.json
 ```
 
+### Default Area
+
+Set `GHP_AREA` to limit the board to one option of the project's `Area` field, such as on a work machine or in a work directory with direnv:
+
+```bash
+export GHP_AREA=work
+```
+
+While it is set:
+
+- `ghp ls` lists only items in that area. Items with an empty area are left out.
+- `ghp show` fails for an item in another area.
+- `ghp add` sets that area unless `--field area=...` is given.
+- `ghp status` shows the area.
+
+`--area <name>` on `ls` and `show` overrides it for one command, and `--area all` turns the filter off.
+
 ## Commands
 
 ### Setup
