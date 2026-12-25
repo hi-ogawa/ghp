@@ -101,17 +101,19 @@ ghp edit 123456789 --field area=work --field size=S
 
 `--field` works the same way as in `ghp add`.
 
-When passing Markdown bodies containing backticks, `$`, `*`, or shell-looking text, use a quoted heredoc so the shell does not execute or expand the content:
+For long or Markdown bodies, read the body from a file with `--body-file <path>` or from stdin with `--body -` (or `--body-file -`). This works in both `ghp add` and `ghp edit`, and the shell does not execute or expand the content:
 
 ```bash
-ghp edit 123456789 --body "$(cat <<'EOF'
+ghp edit 123456789 --body-file body.md
+ghp edit 123456789 --body - <<'EOF'
 ## Context
 
 - `literal backticks stay literal`
 - $HOME does not expand
 EOF
-)"
 ```
+
+Prefer these over `--body "$(cat body.md)"`. On some machines a long command-line argument gets the `node` process killed at startup, which exits with 137 and prints nothing.
 
 Do not put Markdown with backticks inside a double-quoted shell argument directly.
 
