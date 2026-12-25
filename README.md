@@ -51,6 +51,8 @@ URLs copied from a project view, such as `/views/1`, are also accepted.
 ghp status
 ```
 
+Shows the configured project, whether it is public or private, the config path, and the discovered field values. The visibility is read live from GitHub, so it shows `unknown` when the lookup fails.
+
 ### Add Item
 
 ```bash

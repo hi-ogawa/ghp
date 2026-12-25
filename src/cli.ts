@@ -450,17 +450,39 @@ async function setField(cfg: Config, pvti: string, edit: FieldEdit): Promise<voi
   );
 }
 
-function cmdStatus(): void {
+async function projectVisibility(cfg: Config): Promise<string> {
+  const query = `
+      query($id: ID!) {
+        node(id: $id) {
+          ... on ProjectV2 { public }
+        }
+      }`;
+  const result = await runGhGraphql(query, { id: cfg.project_node_id });
+  if (result.status !== 0) {
+    const reason = result.stderr.trim().split("\n")[0];
+    return `unknown${reason ? ` (${reason})` : ""}`;
+  }
+  try {
+    const value = (JSON.parse(result.stdout) as JsonObject).data?.node?.public;
+    if (typeof value === "boolean") {
+      return value ? "public" : "private";
+    }
+  } catch {}
+  return "unknown";
+}
+
+async function cmdStatus(): Promise<void> {
   const path = configPath();
   const hasConfig = existsSync(path);
   const cfg = hasConfig ? loadConfig() : undefined;
 
   if (cfg) {
-    console.log(`Project: ${projectUrl(cfg)}`);
+    console.log(`Project:    ${projectUrl(cfg)}`);
+    console.log(`Visibility: ${await projectVisibility(cfg)}`);
   } else {
-    console.log("Project: not configured");
+    console.log("Project:    not configured");
   }
-  console.log(`Config:  ${path}${hasConfig ? "" : " (missing)"}`);
+  console.log(`Config:     ${path}${hasConfig ? "" : " (missing)"}`);
 
   const fields = cfg?.fields || {};
   const entries = Object.entries(fields);
@@ -838,7 +860,7 @@ async function main(): Promise<void> {
 
   switch (command) {
     case "status":
-      cmdStatus();
+      await cmdStatus();
       break;
     case "setup":
       await cmdSetup(args);
