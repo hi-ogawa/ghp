@@ -68,10 +68,10 @@ function usage(): string {
 Usage:
   ghp status
   ghp setup <project-url>
-  ghp add "task title" [--body "..."] [--status backlog] [--priority p1] [--field area=work]
+  ghp add "task title" [--body "..." | --body-file <path>] [--status backlog] [--priority p1] [--field area=work]
   ghp ls [--query "status:Backlog"] [--limit 100] [--json]
   ghp show <id>
-  ghp edit <id> [--title "..."] [--body "..."] [--status done] [--field area=work]
+  ghp edit <id> [--title "..."] [--body "..." | --body-file <path>] [--status done] [--field area=work]
   ghp mv <id> <status>
   ghp archive <id>
   ghp delete <id>
@@ -583,11 +583,28 @@ async function cmdSetup(args: string[]): Promise<void> {
   }
 }
 
+// Reading the body from a file or stdin keeps it out of argv. On some machines
+// a long argv gets the node process killed at startup (see issue #10).
+function resolveBody(parsed: ParsedArgs): string | undefined {
+  const { body, bodyFile } = parsed.values;
+  if (body !== undefined && bodyFile !== undefined) {
+    throw new Error("Use only one of --body and --body-file");
+  }
+  if (bodyFile !== undefined) {
+    return readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8");
+  }
+  if (body === "-") {
+    return readFileSync(0, "utf8");
+  }
+  return body;
+}
+
 async function cmdAdd(args: string[]): Promise<void> {
   const parsed = parseCommandArgs(args, {
     valueFlags: new Map([
       ["--body", "body"],
       ["-b", "body"],
+      ["--body-file", "bodyFile"],
       ["--status", "status"],
       ["-s", "status"],
       ["--priority", "priority"],
@@ -600,10 +617,11 @@ async function cmdAdd(args: string[]): Promise<void> {
   });
   if (parsed.positionals.length !== 1) {
     throw new Error(
-      'Usage: ghp add "task title" [--body "..."] [--status backlog] [--priority p1] [--field area=work]',
+      'Usage: ghp add "task title" [--body "..." | --body-file <path>] [--status backlog] [--priority p1] [--field area=work]',
     );
   }
 
+  const body = resolveBody(parsed);
   const cfg = loadConfig();
   const fieldEdits = resolveFieldEdits(cfg, parsed);
   const title = parsed.positionals[0];
@@ -627,7 +645,7 @@ async function cmdAdd(args: string[]): Promise<void> {
         cfg.owner,
         "--title",
         title,
-        ...(parsed.values.body ? ["--body", parsed.values.body] : []),
+        ...(body ? ["--body", body] : []),
         "--format",
         "json",
       );
@@ -711,6 +729,7 @@ async function cmdEdit(args: string[]): Promise<void> {
       ["-t", "title"],
       ["--body", "body"],
       ["-b", "body"],
+      ["--body-file", "bodyFile"],
       ["--status", "status"],
       ["-s", "status"],
       ["--priority", "priority"],
@@ -723,15 +742,16 @@ async function cmdEdit(args: string[]): Promise<void> {
   });
   if (parsed.positionals.length !== 1) {
     throw new Error(
-      'Usage: ghp edit <id> [--title "..."] [--body "..."] [--status done] [--field area=work]',
+      'Usage: ghp edit <id> [--title "..."] [--body "..." | --body-file <path>] [--status done] [--field area=work]',
     );
   }
 
+  const body = resolveBody(parsed);
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
   const fieldEdits = resolveFieldEdits(cfg, parsed);
 
-  if (parsed.values.title || parsed.values.body) {
+  if (parsed.values.title || body) {
     const item = await itemGetGraphql(cfg, pvti);
     const contentId = item.content.id;
     if (!contentId || item.content.type !== "DraftIssue") {
@@ -741,11 +761,11 @@ async function cmdEdit(args: string[]): Promise<void> {
     if (parsed.values.title) {
       editArgs.push("--title", parsed.values.title);
     }
-    if (parsed.values.body) {
+    if (body) {
       if (!parsed.values.title) {
         editArgs.push("--title", item.title);
       }
-      editArgs.push("--body", parsed.values.body);
+      editArgs.push("--body", body);
     }
     await gh(...editArgs);
   }
