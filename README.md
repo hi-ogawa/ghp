@@ -7,10 +7,10 @@ Ergonomic CLI wrapper for GitHub Projects.
 ```bash
 npm install -g github:hi-ogawa/ghp
 # or with Vite+
-vp install -g ghp@github:hi-ogawa/ghp
+vp install -g @hiogawa/ghp@github:hi-ogawa/ghp
 ```
 
-To update, run the same install command again. Do not use `vp update -g ghp`, because vp does not record the GitHub source and looks up `ghp` on the npm registry, where an unrelated package has that name.
+The package is installed from GitHub, not from the npm registry, so `vp update -g` cannot update it. To update, run the same install command again.
 
 Requires Node.js 18 or newer and the GitHub CLI (`gh`) with project access.
 
