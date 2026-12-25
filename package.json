@@ -1,5 +1,5 @@
 {
-  "name": "ghp",
+  "name": "@hiogawa/ghp",
   "version": "0.1.0",
   "description": "Ergonomic CLI wrapper for GitHub Projects",
   "license": "MIT",
