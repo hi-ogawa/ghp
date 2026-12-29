@@ -157,11 +157,10 @@ function resolveId(cfg: Config, value: string): string {
   if (value.startsWith("PVTI_")) {
     return value;
   }
-  const itemDbId = Number.parseInt(value, 10);
-  if (!Number.isInteger(itemDbId)) {
+  if (!/^\d+$/.test(value)) {
     throw new Error(`Expected numeric item ID or PVTI_ node ID, got: ${value}`);
   }
-  return itemidToPvti(cfg.org_db_id, cfg.project_db_id, itemDbId);
+  return itemidToPvti(cfg.org_db_id, cfg.project_db_id, Number(value));
 }
 
 type GhResult = {
@@ -873,11 +872,7 @@ function cmdId(args: string[]): void {
   if (value.startsWith("PVTI_")) {
     console.log(pvtiToItemid(value));
   } else {
-    const itemDbId = Number.parseInt(value, 10);
-    if (!Number.isInteger(itemDbId)) {
-      throw new Error(`Expected numeric item ID or PVTI_ node ID, got: ${value}`);
-    }
-    console.log(itemidToPvti(cfg.org_db_id, cfg.project_db_id, itemDbId));
+    console.log(resolveId(cfg, value));
   }
 }
 

@@ -26,6 +26,12 @@ const EDIT_DRAFT = {
   EditDraftIssueItem: { data: { updateProjectV2DraftIssue: { draftIssue: { id: "DI_1" } } } },
 };
 
+const ARCHIVE_ITEM = {
+  ArchiveProjectItem: { data: { archiveProjectV2Item: { item: { id: ITEM_ID } } } },
+};
+const DELETE_ITEM = {
+  DeleteProjectItem: { data: { deleteProjectV2Item: { deletedItemId: ITEM_ID } } },
+};
 const REORDER = {
   ReorderItem: { data: { updateProjectV2ItemPosition: { clientMutationId: null } } },
 };
@@ -201,6 +207,47 @@ describe("body from a file", () => {
     );
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Use only one of --body and --body-file");
+    expect(result.mutations).toEqual([]);
+  });
+});
+
+describe("mv, archive, delete", () => {
+  test("mv sets the status", async () => {
+    const result = await runGhp(["mv", "123", "done"], { responses: SET_FIELD });
+    expect(result.exitCode).toBe(0);
+    expect(result.mutations).toEqual([
+      {
+        name: "UpdateItemValues",
+        input: {
+          projectId: "PVT_1",
+          itemId: ITEM_ID,
+          fieldId: "F_status",
+          value: { singleSelectOptionId: "O_done" },
+        },
+      },
+    ]);
+  });
+
+  test("archive archives the item", async () => {
+    const result = await runGhp(["archive", "123"], { responses: ARCHIVE_ITEM });
+    expect(result.exitCode).toBe(0);
+    expect(result.mutations).toEqual([
+      { name: "ArchiveProjectItem", input: { projectId: "PVT_1", itemId: ITEM_ID } },
+    ]);
+  });
+
+  test("delete deletes the item", async () => {
+    const result = await runGhp(["delete", "123"], { responses: DELETE_ITEM });
+    expect(result.exitCode).toBe(0);
+    expect(result.mutations).toEqual([
+      { name: "DeleteProjectItem", input: { projectId: "PVT_1", itemId: ITEM_ID } },
+    ]);
+  });
+
+  test.each(["123 456", "123abc", ""])("delete rejects the ID %j", async (id) => {
+    const result = await runGhp(["delete", id], { responses: DELETE_ITEM });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Expected numeric item ID");
     expect(result.mutations).toEqual([]);
   });
 });
