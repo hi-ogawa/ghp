@@ -172,7 +172,8 @@ type GhResult = {
 async function runGh(args: string[]): Promise<GhResult> {
   return await new Promise<GhResult>((resolve, reject) => {
     const child = spawn("gh", args, {
-      env: process.env,
+      // these make gh add colors to its JSON output, which then fails to parse
+      env: { ...process.env, CLICOLOR_FORCE: undefined, GH_FORCE_TTY: undefined },
       stdio: ["ignore", "pipe", "pipe"],
     });
 

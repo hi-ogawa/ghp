@@ -165,6 +165,7 @@ pnpm link --global
 # run from checkout source
 pnpm cli --help
 pnpm lint-check
+pnpm test
 
 # run with global link
 ghp --help
