@@ -121,6 +121,37 @@ describe("edit", () => {
   });
 });
 
+describe("field values", () => {
+  test("edit sets a field", async () => {
+    const result = await runGhp(["edit", "123", "--status", "done"], { responses: SET_FIELD });
+    expect(result.exitCode).toBe(0);
+    expect(result.mutations).toEqual([
+      {
+        name: "UpdateItemValues",
+        input: {
+          projectId: "PVT_1",
+          itemId: ITEM_ID,
+          fieldId: "F_status",
+          value: { singleSelectOptionId: "O_done" },
+        },
+      },
+    ]);
+  });
+
+  test.each([
+    { args: ["edit", "123", "--status", ""], error: "Unknown status option" },
+    { args: ["edit", "123", "--priority", ""], error: "Unknown field: priority" },
+    { args: ["add", "task", "--status", ""], error: "Unknown status option" },
+    { args: ["edit", "123"], error: "Nothing to edit" },
+  ])("rejects $args", async ({ args, error }) => {
+    const result = await runGhp(args, { responses: { ...CREATE_DRAFT, ...SET_FIELD } });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(error);
+    expect(result.stdout).toBe("");
+    expect(result.mutations).toEqual([]);
+  });
+});
+
 describe("body from a file", () => {
   const BODY = "## Context\n\n- `code` and $HOME\n";
 

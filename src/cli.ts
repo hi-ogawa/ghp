@@ -429,7 +429,7 @@ function resolveFieldEdit(cfg: Config, name: string, value: string): FieldEdit {
 function resolveFieldEdits(cfg: Config, parsed: ParsedArgs): FieldEdit[] {
   const edits: FieldEdit[] = [];
   for (const name of ["status", "priority"]) {
-    if (parsed.values[name]) {
+    if (parsed.values[name] !== undefined) {
       edits.push(resolveFieldEdit(cfg, name, parsed.values[name]));
     }
   }
@@ -769,6 +769,10 @@ async function cmdEdit(args: string[]): Promise<void> {
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
   const fieldEdits = resolveFieldEdits(cfg, parsed);
+
+  if (title === undefined && body === undefined && fieldEdits.length === 0) {
+    throw new Error("Nothing to edit. Pass a title, a body, or a field value.");
+  }
 
   if (title !== undefined || body !== undefined) {
     const item = await itemGetGraphql(cfg, pvti);
