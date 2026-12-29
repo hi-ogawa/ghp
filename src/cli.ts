@@ -761,23 +761,28 @@ async function cmdEdit(args: string[]): Promise<void> {
     );
   }
 
+  const { title } = parsed.values;
+  if (title === "") {
+    throw new Error("Title cannot be empty");
+  }
   const body = await resolveBody(parsed);
+
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
   const fieldEdits = resolveFieldEdits(cfg, parsed);
 
-  if (parsed.values.title || body) {
+  if (title !== undefined || body !== undefined) {
     const item = await itemGetGraphql(cfg, pvti);
     const contentId = item.content.id;
     if (!contentId || item.content.type !== "DraftIssue") {
       throw new Error(`Item has no editable draft issue content: ${pvti}`);
     }
     const editArgs = ["item-edit", "--id", contentId, "--project-id", cfg.project_node_id];
-    if (parsed.values.title) {
-      editArgs.push("--title", parsed.values.title);
+    if (title !== undefined) {
+      editArgs.push("--title", title);
     }
-    if (body) {
-      if (!parsed.values.title) {
+    if (body !== undefined) {
+      if (title === undefined) {
         editArgs.push("--title", item.title);
       }
       editArgs.push("--body", body);

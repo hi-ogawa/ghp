@@ -99,7 +99,7 @@ ghp edit 123456789 --status "in progress" --priority P1
 ghp edit 123456789 --field area=work --field size=S
 ```
 
-`--field` works the same way as in `ghp add`.
+`--field` works the same way as in `ghp add`. Use `--body ""` to clear the body.
 
 For long or Markdown bodies, read the body from a file with `--body-file <path>` or from stdin with `--body -` (or `--body-file -`). This works in both `ghp add` and `ghp edit`, and the shell does not execute or expand the content:
 
