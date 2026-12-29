@@ -59,6 +59,19 @@ describe("add", () => {
     ]);
   });
 
+  test("reports the new item when setting a field fails", async () => {
+    const result = await runGhp(["add", "task", "--status", "backlog"], {
+      responses: {
+        ...CREATE_DRAFT,
+        UpdateItemValues: { errors: [{ message: "option not found" }] },
+      },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`Added ${ITEM_ID}\n`);
+    expect(result.stderr).toContain("option not found");
+    expect(result.stdout).toBe("");
+  });
+
   test("adds an existing issue", async () => {
     const result = await runGhp(["add", "https://github.com/octo/repo/issues/1"], {
       responses: ADD_ITEM,
