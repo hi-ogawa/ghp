@@ -73,6 +73,8 @@ Usage:
   ghp show <id>
   ghp edit <id> [--title "..."] [--body "..." | --body-file <path>] [--status done] [--field area=work]
   ghp mv <id> <status>
+  ghp reorder <id> --top
+  ghp reorder <id> --after <id>
   ghp archive <id>
   ghp delete <id>
   ghp id <id>
@@ -804,6 +806,36 @@ async function cmdMv(args: string[]): Promise<void> {
   console.log(`Moved ${pvti} -> ${args[1]}`);
 }
 
+async function cmdReorder(args: string[]): Promise<void> {
+  const parsed = parseCommandArgs(args, {
+    valueFlags: new Map([["--after", "after"]]),
+    booleanFlags: new Map([["--top", "top"]]),
+  });
+  const { after } = parsed.values;
+  const top = Boolean(parsed.booleans.top);
+  if (parsed.positionals.length !== 1 || top === (after !== undefined)) {
+    throw new Error("Usage: ghp reorder <id> (--top | --after <id>)");
+  }
+
+  const cfg = loadConfig();
+  const pvti = resolveId(cfg, parsed.positionals[0]);
+  // GitHub moves the item to the top when there is no afterId
+  const afterPvti = after === undefined ? undefined : resolveId(cfg, after);
+
+  const query = `
+    mutation ReorderItem($input: UpdateProjectV2ItemPositionInput!) {
+        updateProjectV2ItemPosition(input: $input) {
+            clientMutationId
+        }
+    }`;
+  await ghGraphql(query, {
+    "input[projectId]": cfg.project_node_id,
+    "input[itemId]": pvti,
+    ...(afterPvti ? { "input[afterId]": afterPvti } : {}),
+  });
+  console.log(`Moved ${pvti} ${afterPvti ? `after ${afterPvti}` : "to top"}`);
+}
+
 async function cmdArchive(args: string[]): Promise<void> {
   if (args.length !== 1) {
     throw new Error("Usage: ghp archive <id>");
@@ -916,6 +948,9 @@ async function main(): Promise<void> {
       break;
     case "mv":
       await cmdMv(args);
+      break;
+    case "reorder":
+      await cmdReorder(args);
       break;
     case "archive":
       await cmdArchive(args);
