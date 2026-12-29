@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, onTestFinished, test } from "vite-plus/test";
 import { ITEM_ID, runGhp } from "./helpers/run-ghp.ts";
 
 const CREATE_DRAFT = {
@@ -22,6 +25,14 @@ const EDIT_DRAFT = {
   },
   EditDraftIssueItem: { data: { updateProjectV2DraftIssue: { draftIssue: { id: "DI_1" } } } },
 };
+
+function writeBodyFile(content: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "ghp-test-body-"));
+  onTestFinished(() => rmSync(dir, { recursive: true }));
+  const path = join(dir, "body.md");
+  writeFileSync(path, content);
+  return path;
+}
 
 describe("add", () => {
   test("creates a draft item and sets its status", async () => {
@@ -54,9 +65,13 @@ describe("add", () => {
     ]);
   });
 
-  test("rejects a body for an existing issue", async () => {
+  test.each([
+    ["--body", "details"],
+    ["--body", ""],
+    ["--body-file", "body.md"],
+  ])("rejects %s %j for an existing issue", async (flag, value) => {
     const url = "https://github.com/octo/repo/issues/1";
-    const result = await runGhp(["add", url, "--body", "details"], { responses: ADD_ITEM });
+    const result = await runGhp(["add", url, flag, value], { responses: ADD_ITEM });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Cannot set a body when adding an existing issue");
     expect(result.mutations).toEqual([]);
@@ -98,6 +113,46 @@ describe("edit", () => {
     const result = await runGhp(["edit", "123", "--title", ""], { responses: EDIT_DRAFT });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Title cannot be empty");
+    expect(result.mutations).toEqual([]);
+  });
+});
+
+describe("body from a file", () => {
+  const BODY = "## Context\n\n- `code` and $HOME\n";
+
+  test("reads a file", async () => {
+    const path = writeBodyFile(BODY);
+    const added = await runGhp(["add", "task", "--body-file", path], { responses: CREATE_DRAFT });
+    expect(added.exitCode).toBe(0);
+    expect(added.mutations).toEqual([
+      { name: "CreateDraftItem", input: { projectId: "PVT_1", title: "task", body: BODY } },
+    ]);
+
+    const edited = await runGhp(["edit", "123", "--body-file", path], { responses: EDIT_DRAFT });
+    expect(edited.exitCode).toBe(0);
+    expect(edited.mutations).toEqual([
+      {
+        name: "EditDraftIssueItem",
+        input: { draftIssueId: "DI_1", title: "old title", body: BODY },
+      },
+    ]);
+  });
+
+  test("rejects an empty file", async () => {
+    const path = writeBodyFile("");
+    const result = await runGhp(["edit", "123", "--body-file", path], { responses: EDIT_DRAFT });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`Body is empty: ${path}`);
+    expect(result.mutations).toEqual([]);
+  });
+
+  test("rejects --body together with --body-file", async () => {
+    const result = await runGhp(
+      ["edit", "123", "--body", "details", "--body-file", writeBodyFile(BODY)],
+      { responses: EDIT_DRAFT },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Use only one of --body and --body-file");
     expect(result.mutations).toEqual([]);
   });
 });
