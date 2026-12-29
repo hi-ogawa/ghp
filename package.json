@@ -1,5 +1,5 @@
 {
-  "name": "ghp",
+  "name": "@hiogawa/ghp",
   "version": "0.1.0",
   "description": "Ergonomic CLI wrapper for GitHub Projects",
   "license": "MIT",
@@ -14,6 +14,7 @@
   "scripts": {
     "cli": "node ./src/bin/cli.js",
     "typecheck": "tsc -b",
+    "test": "vp test",
     "lint": "vp check --fix && pnpm run typecheck",
     "lint-check": "vp check && pnpm run typecheck"
   },

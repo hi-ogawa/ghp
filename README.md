@@ -6,7 +6,11 @@ Ergonomic CLI wrapper for GitHub Projects.
 
 ```bash
 npm install -g github:hi-ogawa/ghp
+# or with Vite+
+vp install -g @hiogawa/ghp@github:hi-ogawa/ghp
 ```
+
+The package is installed from GitHub, not from the npm registry, so `vp update -g` cannot update it. To update, run the same install command again.
 
 Requires Node.js 18 or newer and the GitHub CLI (`gh`) with project access.
 
@@ -51,6 +55,8 @@ URLs copied from a project view, such as `/views/1`, are also accepted.
 ghp status
 ```
 
+Shows the configured project, whether it is public or private, the config path, and the discovered field values. The visibility is read live from GitHub, so it shows `unknown` when the lookup fails.
+
 ### Add Item
 
 ```bash
@@ -58,7 +64,10 @@ ghp add "task title" --status backlog
 ghp add "task title" --body "details here" --status ready
 ghp add https://github.com/org/repo/issues/123 --status ready
 ghp add "urgent fix" --status ready --priority P0
+ghp add "book flights" --field area=personal
 ```
+
+Use `--field <name>=<value>` (or `-f`) to set any single-select field. Repeat it to set several fields. Quote names or values that contain spaces, such as `--field "target release=next minor"`.
 
 ### List Items
 
@@ -69,6 +78,8 @@ ghp ls -q 'status:"In progress"'
 ghp ls --json
 ghp ls -L 200
 ```
+
+The table has an Area column when the project has a single-select field named `Area`. The `--json` output always includes `area`, which is empty when the item has no area.
 
 ### Show Item
 
@@ -85,7 +96,10 @@ ghp show PVTI_exampleNodeId
 ghp edit 123456789 --title "new title"
 ghp edit 123456789 --body "updated description"
 ghp edit 123456789 --status "in progress" --priority P1
+ghp edit 123456789 --field area=work --field size=S
 ```
+
+`--field` works the same way as in `ghp add`. Use `--body ""` to clear the body.
 
 When passing Markdown bodies containing backticks, `$`, `*`, or shell-looking text, use a quoted heredoc so the shell does not execute or expand the content:
 
@@ -135,13 +149,14 @@ ghp id PVTI_exampleNodeId
 
 ## Field Values
 
-Run `ghp setup` to initialize project metadata, including available fields and options. Run `ghp status` to inspect the configured project and discovered field values.
+Run `ghp setup` to initialize project metadata, including available fields and options. Run `ghp status` to inspect the configured project and discovered field values. Run `ghp setup` again after adding or changing a field on GitHub, because `ghp` reads field names and options from its saved config.
 
 Typical values:
 
 - **Status**: `Backlog`, `Ready`, `In progress`, `In review`, `Done`
 - **Priority**: `P0`, `P1`, `P2`
 - **Size**: `XS`, `S`, `M`, `L`, `XL`
+- **Area**: `Work`, `Personal`
 
 All field value arguments are matched case-insensitively: `done`, `Done`, and `DONE` all work.
 
@@ -159,6 +174,7 @@ pnpm link --global
 # run from checkout source
 pnpm cli --help
 pnpm lint-check
+pnpm test
 
 # run with global link
 ghp --help
