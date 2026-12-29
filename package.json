@@ -14,6 +14,7 @@
   "scripts": {
     "cli": "node ./src/bin/cli.js",
     "typecheck": "tsc -b",
+    "test": "vp test",
     "lint": "vp check --fix && pnpm run typecheck",
     "lint-check": "vp check && pnpm run typecheck"
   },
