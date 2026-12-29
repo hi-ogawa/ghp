@@ -667,6 +667,10 @@ async function cmdAdd(args: string[]): Promise<void> {
   const item = JSON.parse(raw) as JsonObject;
   const pvti = String(item.id);
 
+  if (fieldEdits.length > 0) {
+    // the item stays in the project even if setting a field fails
+    console.error(`Added ${pvti}`);
+  }
   for (const edit of fieldEdits) {
     await setField(cfg, pvti, edit);
   }
