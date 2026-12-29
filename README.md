@@ -99,7 +99,7 @@ ghp edit 123456789 --status "in progress" --priority P1
 ghp edit 123456789 --field area=work --field size=S
 ```
 
-`--field` works the same way as in `ghp add`.
+`--field` works the same way as in `ghp add`. Use `--body ""` to clear the body.
 
 When passing Markdown bodies containing backticks, `$`, `*`, or shell-looking text, use a quoted heredoc so the shell does not execute or expand the content:
 
