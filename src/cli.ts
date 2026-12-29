@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
+import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 
 type JsonObject = Record<string, any>;
@@ -585,18 +586,22 @@ async function cmdSetup(args: string[]): Promise<void> {
 
 // Reading the body from a file or stdin keeps it out of argv. On some machines
 // a long argv gets the node process killed at startup (see issue #10).
-function resolveBody(parsed: ParsedArgs): string | undefined {
+async function resolveBody(parsed: ParsedArgs): Promise<string | undefined> {
   const { body, bodyFile } = parsed.values;
   if (body !== undefined && bodyFile !== undefined) {
     throw new Error("Use only one of --body and --body-file");
   }
-  if (bodyFile !== undefined) {
-    return readFileSync(bodyFile === "-" ? 0 : bodyFile, "utf8");
+  const path = body === "-" ? "-" : bodyFile;
+  if (path === undefined) {
+    return body;
   }
-  if (body === "-") {
-    return readFileSync(0, "utf8");
+  // readFileSync(0) fails with EAGAIN when a pipe has no data yet, because
+  // importing node:process makes stdin non-blocking.
+  const content = path === "-" ? await text(process.stdin) : readFileSync(path, "utf8");
+  if (!content) {
+    throw new Error(`Body is empty: ${path === "-" ? "stdin" : path}`);
   }
-  return body;
+  return content;
 }
 
 async function cmdAdd(args: string[]): Promise<void> {
@@ -621,7 +626,7 @@ async function cmdAdd(args: string[]): Promise<void> {
     );
   }
 
-  const body = resolveBody(parsed);
+  const body = await resolveBody(parsed);
   const cfg = loadConfig();
   const fieldEdits = resolveFieldEdits(cfg, parsed);
   const title = parsed.positionals[0];
@@ -746,7 +751,7 @@ async function cmdEdit(args: string[]): Promise<void> {
     );
   }
 
-  const body = resolveBody(parsed);
+  const body = await resolveBody(parsed);
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
   const fieldEdits = resolveFieldEdits(cfg, parsed);
