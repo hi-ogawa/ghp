@@ -113,7 +113,7 @@ describe("gh failures", () => {
   });
 
   test("reports a killed gh", async () => {
-    const ghDir = fileURLToPath(new URL("./helpers/killed-gh", import.meta.url));
+    const ghDir = fileURLToPath(new URL("./fixtures/killed-gh", import.meta.url));
     const result = await runGhp(["mv", "123", "done"], { ghDir });
     expect(result.exitCode).toBe(137);
     expect(result.stderr).toContain("gh was killed by SIGKILL");
