@@ -16,6 +16,8 @@ export function setupGh(options: {
     // gh uses plain HTTP only for this host
     GH_HOST: "github.localhost",
     GH_TOKEN: "dummy",
+    // gh sends telemetry to its own host, not through the socket
+    GH_TELEMETRY: "0",
   };
 }
 
