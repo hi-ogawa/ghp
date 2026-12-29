@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
-import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 
 type JsonObject = Record<string, any>;
@@ -591,22 +590,19 @@ async function cmdSetup(args: string[]): Promise<void> {
   }
 }
 
-// Reading the body from a file or stdin keeps it out of argv. On some machines
-// a long argv gets the node process killed at startup (see issue #10).
-async function resolveBody(parsed: ParsedArgs): Promise<string | undefined> {
+// Reading the body from a file keeps it out of argv. On some machines a long
+// argv gets the node process killed at startup (see issue #10).
+function resolveBody(parsed: ParsedArgs): string | undefined {
   const { body, bodyFile } = parsed.values;
-  if (body !== undefined && bodyFile !== undefined) {
-    throw new Error("Use only one of --body and --body-file");
-  }
-  const path = body === "-" ? "-" : bodyFile;
-  if (path === undefined) {
+  if (bodyFile === undefined) {
     return body;
   }
-  // readFileSync(0) fails with EAGAIN when a pipe has no data yet, because
-  // importing node:process makes stdin non-blocking.
-  const content = path === "-" ? await text(process.stdin) : readFileSync(path, "utf8");
+  if (body !== undefined) {
+    throw new Error("Use only one of --body and --body-file");
+  }
+  const content = readFileSync(bodyFile, "utf8");
   if (!content) {
-    throw new Error(`Body is empty: ${path === "-" ? "stdin" : path}`);
+    throw new Error(`Body is empty: ${bodyFile}`);
   }
   return content;
 }
@@ -639,7 +635,7 @@ async function cmdAdd(args: string[]): Promise<void> {
     throw new Error("Cannot set a body when adding an existing issue or pull request");
   }
 
-  const body = await resolveBody(parsed);
+  const body = resolveBody(parsed);
   const cfg = loadConfig();
   const fieldEdits = resolveFieldEdits(cfg, parsed);
 
@@ -766,7 +762,7 @@ async function cmdEdit(args: string[]): Promise<void> {
   if (title === "") {
     throw new Error("Title cannot be empty");
   }
-  const body = await resolveBody(parsed);
+  const body = resolveBody(parsed);
 
   const cfg = loadConfig();
   const pvti = resolveId(cfg, parsed.positionals[0]);
