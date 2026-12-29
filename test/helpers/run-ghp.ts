@@ -24,6 +24,9 @@ const CONFIG = {
 /** The item with numeric ID 123 in the project above. */
 export const ITEM_ID = "PVTI_lADOAAAAAc4AAAACzgAAAHs";
 
+/** The item with numeric ID 456 in the project above. */
+export const OTHER_ITEM_ID = "PVTI_lADOAAAAAc4AAAACzgAAAcg";
+
 type GhpResult = CommandResult & {
   /** Changes that GitHub would have received. */
   mutations: { name: string; input: unknown }[];

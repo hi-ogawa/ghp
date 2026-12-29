@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
-import { ITEM_ID, runGhp } from "./helpers/run-ghp.ts";
+import { ITEM_ID, OTHER_ITEM_ID, runGhp } from "./helpers/run-ghp.ts";
 
 const CREATE_DRAFT = {
   CreateDraftItem: { data: { addProjectV2DraftIssue: { projectItem: { id: ITEM_ID } } } },
@@ -21,6 +21,9 @@ const EDIT_DRAFT = {
     },
   },
   EditDraftIssueItem: { data: { updateProjectV2DraftIssue: { draftIssue: { id: "DI_1" } } } },
+};
+const REORDER = {
+  ReorderItem: { data: { updateProjectV2ItemPosition: { clientMutationId: null } } },
 };
 
 describe("add", () => {
@@ -99,6 +102,66 @@ describe("edit", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Title cannot be empty");
     expect(result.mutations).toEqual([]);
+  });
+});
+
+describe("reorder", () => {
+  test("moves an item to the top", async () => {
+    const result = await runGhp(["reorder", "123", "--top"], { responses: REORDER });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe(`Moved ${ITEM_ID} to top\n`);
+    expect(result.mutations).toEqual([
+      { name: "ReorderItem", input: { projectId: "PVT_1", itemId: ITEM_ID } },
+    ]);
+  });
+
+  test("moves an item after another item", async () => {
+    const result = await runGhp(["reorder", "123", "--after", "456"], { responses: REORDER });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe(`Moved ${ITEM_ID} after ${OTHER_ITEM_ID}\n`);
+    expect(result.mutations).toEqual([
+      {
+        name: "ReorderItem",
+        input: { projectId: "PVT_1", itemId: ITEM_ID, afterId: OTHER_ITEM_ID },
+      },
+    ]);
+  });
+
+  test.each([
+    { name: "no position", args: ["123"], error: "Usage: ghp reorder" },
+    {
+      name: "both positions",
+      args: ["123", "--top", "--after", "456"],
+      error: "Usage: ghp reorder",
+    },
+    {
+      name: "both positions with an empty ID",
+      args: ["123", "--top", "--after", ""],
+      error: "Usage: ghp reorder",
+    },
+    { name: "a missing item ID", args: ["--top"], error: "Usage: ghp reorder" },
+    {
+      name: "a missing ID after --after",
+      args: ["123", "--after"],
+      error: "Missing value for --after",
+    },
+    { name: "a bad item ID", args: ["abc", "--top"], error: "got: abc" },
+    { name: "a bad ID after --after", args: ["123", "--after", "abc"], error: "got: abc" },
+  ])("rejects $name", async ({ args, error }) => {
+    const result = await runGhp(["reorder", ...args], { responses: REORDER });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(error);
+    expect(result.stdout).toBe("");
+    expect(result.mutations).toEqual([]);
+  });
+
+  test("reports an error from the API", async () => {
+    const result = await runGhp(["reorder", "123", "--top"], {
+      responses: { ReorderItem: { errors: [{ message: "item not found" }] } },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("item not found");
+    expect(result.stdout).toBe("");
   });
 });
 
