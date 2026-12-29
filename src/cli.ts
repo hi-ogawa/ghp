@@ -610,10 +610,14 @@ async function cmdAdd(args: string[]): Promise<void> {
     );
   }
 
-  const cfg = loadConfig();
-  const fieldEdits = resolveFieldEdits(cfg, parsed);
   const title = parsed.positionals[0];
   const isUrl = title.startsWith("https://");
+  if (isUrl && parsed.values.body !== undefined) {
+    throw new Error("Cannot set a body when adding an existing issue or pull request");
+  }
+
+  const cfg = loadConfig();
+  const fieldEdits = resolveFieldEdits(cfg, parsed);
 
   const raw = isUrl
     ? await gh(
