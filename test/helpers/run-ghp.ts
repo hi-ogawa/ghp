@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import process from "node:process";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { GH_LOOKUP_RESPONSES, setupGh } from "./gh.ts";
 import { type GraphqlResponse, startGraphqlServer } from "./graphql-server.ts";
@@ -39,6 +40,8 @@ export async function runGhp(
     ghDir?: string;
     /** Extra environment variables. */
     env?: Record<string, string>;
+    /** Input to pipe to `ghp`. A stream can delay it or never end it. */
+    stdin?: string | Readable;
   } = {},
 ): Promise<GhpResult> {
   const dir = mkdtempSync(join(tmpdir(), "ghp-test-"));
@@ -59,6 +62,7 @@ export async function runGhp(
         GHP_CONFIG: configPath,
         ...options.env,
       },
+      stdin: options.stdin,
     });
 
     if (server.unexpectedRequests.length > 0) {
