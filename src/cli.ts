@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { text } from "node:stream/consumers";
@@ -193,8 +193,14 @@ async function runGh(args: string[]): Promise<GhResult> {
       reject(new Error(`Failed to run gh: ${err.message}`));
     });
 
-    child.on("close", (status) => {
-      resolve({ stdout, stderr, status: status || 0 });
+    child.on("close", (code, signal) => {
+      if (signal) {
+        // report like shells do, so callers don't treat a killed gh as success
+        stderr += `gh was killed by ${signal}\n`;
+        resolve({ stdout, stderr, status: 128 + (constants.signals[signal] ?? 0) });
+        return;
+      }
+      resolve({ stdout, stderr, status: code ?? 0 });
     });
   });
 }
@@ -626,11 +632,15 @@ async function cmdAdd(args: string[]): Promise<void> {
     );
   }
 
+  const title = parsed.positionals[0];
+  const isUrl = title.startsWith("https://");
+  if (isUrl && (parsed.values.body !== undefined || parsed.values.bodyFile !== undefined)) {
+    throw new Error("Cannot set a body when adding an existing issue or pull request");
+  }
+
   const body = await resolveBody(parsed);
   const cfg = loadConfig();
   const fieldEdits = resolveFieldEdits(cfg, parsed);
-  const title = parsed.positionals[0];
-  const isUrl = title.startsWith("https://");
 
   const raw = isUrl
     ? await gh(
