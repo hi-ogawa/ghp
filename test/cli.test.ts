@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
-import { ITEM_ID, runGhp } from "../test/run-ghp.ts";
+import { ITEM_ID, runGhp } from "./helpers/run-ghp.ts";
 
 const CREATE_DRAFT = {
   CreateDraftItem: { data: { addProjectV2DraftIssue: { projectItem: { id: ITEM_ID } } } },
@@ -113,7 +113,7 @@ describe("gh failures", () => {
   });
 
   test("reports a killed gh", async () => {
-    const ghDir = fileURLToPath(new URL("../test/killed-gh", import.meta.url));
+    const ghDir = fileURLToPath(new URL("./helpers/killed-gh", import.meta.url));
     const result = await runGhp(["mv", "123", "done"], { ghDir });
     expect(result.exitCode).toBe(137);
     expect(result.stderr).toContain("gh was killed by SIGKILL");

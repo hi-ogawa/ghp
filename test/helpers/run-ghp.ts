@@ -7,7 +7,7 @@ import { GH_LOOKUP_RESPONSES, setupGh } from "./gh.ts";
 import { type GraphqlResponse, startGraphqlServer } from "./graphql-server.ts";
 import { type CommandResult, runCommand } from "./run-command.ts";
 
-const CLI = fileURLToPath(new URL("../src/bin/cli.js", import.meta.url));
+const CLI = fileURLToPath(new URL("../../src/bin/cli.js", import.meta.url));
 
 const CONFIG = {
   owner: "octo",
