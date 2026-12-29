@@ -22,11 +22,12 @@ type GraphqlServer = {
 
 /**
  * Serves canned GraphQL responses on a Unix socket. `responses` is keyed by
- * operation name, and an operation without a name uses the key `anonymous`.
+ * operation name, and an operation without a name uses the key `anonymous`. An
+ * array holds one response for each call, in order.
  */
 export async function startGraphqlServer(options: {
   socketPath: string;
-  responses: Record<string, GraphqlResponse>;
+  responses: Record<string, GraphqlResponse | GraphqlResponse[]>;
 }): Promise<GraphqlServer> {
   const operations: GraphqlOperation[] = [];
   const unexpectedRequests: string[] = [];
@@ -34,7 +35,7 @@ export async function startGraphqlServer(options: {
   const server = http.createServer(async (request, response) => {
     const body = await text(request);
     const operation = request.url === "/graphql" ? parseOperation(body) : undefined;
-    let result = operation && options.responses[operation.name];
+    let result = operation && findResponse(operation.name);
     if (operation && result) {
       operations.push(operation);
     } else {
@@ -45,6 +46,12 @@ export async function startGraphqlServer(options: {
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify(result));
   });
+
+  function findResponse(name: string): GraphqlResponse | undefined {
+    const entry = options.responses[name];
+    const callCount = operations.filter((operation) => operation.name === name).length;
+    return Array.isArray(entry) ? entry[callCount] : entry;
+  }
 
   await new Promise<void>((resolve, reject) => {
     server.on("error", reject);

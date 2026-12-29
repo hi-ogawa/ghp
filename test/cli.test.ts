@@ -36,6 +36,61 @@ const REORDER = {
   ReorderItem: { data: { updateProjectV2ItemPosition: { clientMutationId: null } } },
 };
 
+const DRAFT_NODE = {
+  id: ITEM_ID,
+  fieldValues: { nodes: [{ field: { name: "Status" }, name: "Backlog" }, {}] },
+  content: { __typename: "DraftIssue", id: "DI_1", title: "draft title", body: "draft body" },
+};
+const ISSUE_NODE = {
+  id: OTHER_ITEM_ID,
+  fieldValues: { nodes: [{ field: { name: "Status" }, name: "Done" }] },
+  content: {
+    __typename: "Issue",
+    id: "I_1",
+    title: "issue title",
+    body: "issue body",
+    url: "https://github.com/octo/repo/issues/7",
+    number: 7,
+    repository: { nameWithOwner: "octo/repo" },
+  },
+};
+const DRAFT_ITEM = {
+  id: ITEM_ID,
+  title: "draft title",
+  status: "Backlog",
+  area: "",
+  content: {
+    id: "DI_1",
+    title: "draft title",
+    body: "draft body",
+    type: "DraftIssue",
+    url: "https://github.com/users/octo/projects/1/views/1?pane=issue&itemId=123",
+    number: null,
+    repository: "",
+  },
+};
+const ISSUE_ITEM = {
+  id: OTHER_ITEM_ID,
+  title: "issue title",
+  status: "Done",
+  area: "",
+  content: {
+    id: "I_1",
+    title: "issue title",
+    body: "issue body",
+    type: "Issue",
+    url: "https://github.com/octo/repo/issues/7",
+    number: 7,
+    repository: "octo/repo",
+  },
+};
+
+function itemsPage(options: { nodes: unknown[]; totalCount: number; endCursor?: string }) {
+  const { nodes, totalCount, endCursor = null } = options;
+  const pageInfo = { hasNextPage: endCursor !== null, endCursor };
+  return { data: { node: { items: { totalCount, pageInfo, nodes } } } };
+}
+
 function writeBodyFile(content: string): string {
   const dir = mkdtempSync(join(tmpdir(), "ghp-test-body-"));
   onTestFinished(() => rmSync(dir, { recursive: true }));
@@ -43,6 +98,154 @@ function writeBodyFile(content: string): string {
   writeFileSync(path, content);
   return path;
 }
+
+describe("setup", () => {
+  const PROJECT = {
+    id: "PVT_2",
+    databaseId: 20,
+    fields: {
+      nodes: [
+        // fields other than single-select come back empty
+        {},
+        { id: "F_size", name: "Size", options: [{ id: "O_s", name: "S" }] },
+        {
+          id: "F_release",
+          name: "Target release",
+          options: [
+            { id: "O_now", name: "Now" },
+            { id: "O_later", name: "Later" },
+          ],
+        },
+      ],
+    },
+  };
+
+  test.each([
+    { path: "users/hexa/projects/2", key: "user", ownerType: "user" },
+    { path: "orgs/hexa/projects/2/views/1", key: "organization", ownerType: "organization" },
+  ])("saves the project at $path", async ({ path, key, ownerType }) => {
+    const result = await runGhp(["setup", `https://github.com/${path}`], {
+      responses: { anonymous: { data: { [key]: { databaseId: 10, projectV2: PROJECT } } } },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.queries).toEqual([
+      { name: "anonymous", variables: { login: "hexa", number: 2 } },
+    ]);
+    expect(result.config).toEqual({
+      owner: "hexa",
+      owner_type: ownerType,
+      project_number: 2,
+      project_node_id: "PVT_2",
+      org_db_id: 10,
+      project_db_id: 20,
+      fields: {
+        size: { id: "F_size", name: "Size", options: { S: "O_s" } },
+        "target release": {
+          id: "F_release",
+          name: "Target release",
+          options: { Now: "O_now", Later: "O_later" },
+        },
+      },
+    });
+  });
+
+  test("keeps the saved config when the project is not found", async () => {
+    const result = await runGhp(["setup", "https://github.com/users/hexa/projects/2"], {
+      responses: { anonymous: { data: { user: { databaseId: 10, projectV2: null } } } },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Project not found: hexa/2");
+    expect(result.config).toMatchObject({ owner: "octo", project_node_id: "PVT_1" });
+  });
+});
+
+describe("ls", () => {
+  test("prints a table", async () => {
+    const result = await runGhp(["ls"], {
+      responses: { anonymous: itemsPage({ nodes: [DRAFT_NODE, ISSUE_NODE], totalCount: 2 }) },
+    });
+    expect(result.exitCode).toBe(0);
+    const rows = result.stdout.trimEnd().split("\n");
+    expect(rows.map((row) => row.trim().split(/ {2,}/))).toEqual([
+      ["ID", "Status", "Kind", "Title"],
+      ["123", "Backlog", "draft", "draft title"],
+      ["456", "Done", "issue", "issue title"],
+    ]);
+    expect(result.stderr).toBe("");
+  });
+
+  test("reads every page up to the limit", async () => {
+    const result = await runGhp(["ls", "--json", "-L", "2", "-q", "status:Backlog"], {
+      responses: {
+        anonymous: [
+          itemsPage({ nodes: [DRAFT_NODE], totalCount: 5, endCursor: "cursor_1" }),
+          itemsPage({ nodes: [ISSUE_NODE], totalCount: 5, endCursor: "cursor_2" }),
+        ],
+      },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual([DRAFT_ITEM, ISSUE_ITEM]);
+    expect(result.stderr).toContain("showing 2 of 5 items");
+    const variables = { projectId: "PVT_1", filter: "status:Backlog" };
+    expect(result.queries.map((query) => query.variables)).toEqual([
+      { ...variables, first: 2 },
+      { ...variables, first: 1, after: "cursor_1" },
+    ]);
+  });
+});
+
+describe("show", () => {
+  test("prints an item", async () => {
+    const result = await runGhp(["show", "123"], {
+      responses: { anonymous: { data: { node: DRAFT_NODE } } },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.queries).toEqual([{ name: "anonymous", variables: { id: ITEM_ID } }]);
+    expect(JSON.parse(result.stdout)).toEqual(DRAFT_ITEM);
+  });
+
+  test("fails when the item does not exist", async () => {
+    const result = await runGhp(["show", "123"], {
+      responses: { anonymous: { data: { node: null } } },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(`Item not found: ${ITEM_ID}`);
+  });
+});
+
+describe("--field", () => {
+  test("sets a field by name", async () => {
+    const result = await runGhp(["edit", "123", "--field", " Status = done "], {
+      responses: SET_FIELD,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.mutations).toEqual([
+      {
+        name: "UpdateItemValues",
+        input: {
+          projectId: "PVT_1",
+          itemId: ITEM_ID,
+          fieldId: "F_status",
+          value: { singleSelectOptionId: "O_done" },
+        },
+      },
+    ]);
+  });
+
+  test.each([
+    { field: "status", error: "Expected --field <name>=<value>" },
+    { field: "=done", error: "Expected --field <name>=<value>" },
+    { field: "size=S", error: "Unknown field: size" },
+    { field: "status=nope", error: "Unknown status option: nope" },
+  ])("rejects $field before adding an item", async ({ field, error }) => {
+    const result = await runGhp(["add", "task", "--field", field], {
+      responses: { ...CREATE_DRAFT, ...SET_FIELD },
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(error);
+    expect(result.mutations).toEqual([]);
+  });
+});
 
 describe("add", () => {
   test("creates a draft item and sets its status", async () => {

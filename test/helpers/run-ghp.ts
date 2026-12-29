@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import process from "node:process";
@@ -28,16 +28,22 @@ export const ITEM_ID = "PVTI_lADOAAAAAc4AAAACzgAAAHs";
 export const OTHER_ITEM_ID = "PVTI_lADOAAAAAc4AAAACzgAAAcg";
 
 type GhpResult = CommandResult & {
+  queries: { name: string; variables: Record<string, unknown> }[];
   /** Changes that GitHub would have received. */
   mutations: { name: string; input: unknown }[];
+  /** The `ghp` config file after the run. */
+  config: unknown;
 };
 
 /** Runs the real `ghp` and the real `gh` against a fake GitHub API. */
 export async function runGhp(
   args: string[],
   options: {
-    /** GraphQL responses by operation name. Any other request fails the test. */
-    responses?: Record<string, GraphqlResponse>;
+    /**
+     * GraphQL responses by operation name, with an array for one response per
+     * call. Any other request fails the test.
+     */
+    responses?: Record<string, GraphqlResponse | GraphqlResponse[]>;
     /** Directory with a `gh` to run in place of the installed one. */
     ghDir?: string;
     /** Extra environment variables. */
@@ -67,10 +73,14 @@ export async function runGhp(
     if (server.unexpectedRequests.length > 0) {
       throw new Error(`Unexpected API requests:\n${server.unexpectedRequests.join("\n")}`);
     }
+    const queries = server.operations
+      .filter((operation) => operation.type === "query")
+      .map((operation) => ({ name: operation.name, variables: operation.variables }));
     const mutations = server.operations
       .filter((operation) => operation.type === "mutation")
       .map((operation) => ({ name: operation.name, input: operation.variables.input }));
-    return { ...result, mutations };
+    const config = JSON.parse(readFileSync(configPath, "utf8"));
+    return { ...result, queries, mutations, config };
   } finally {
     server.close();
     rmSync(dir, { recursive: true });
