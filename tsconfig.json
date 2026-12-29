@@ -1,5 +1,5 @@
 {
-  "include": ["src", "bin", "*.ts"],
+  "include": ["src", "bin", "test", "*.ts"],
   "compilerOptions": {
     "verbatimModuleSyntax": true,
     "target": "esnext",
