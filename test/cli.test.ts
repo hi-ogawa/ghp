@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vite-plus/test";
-import { ITEM_ID, runGhp } from "./helper.ts";
+import { ITEM_ID, runGhp } from "./ghp.ts";
 
 const CREATE_DRAFT = {
   CreateDraftItem: { data: { addProjectV2DraftIssue: { projectItem: { id: ITEM_ID } } } },
