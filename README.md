@@ -168,3 +168,11 @@ pnpm test
 # run with global link
 ghp --help
 ```
+
+`pnpm test` runs against a fake GitHub API. To check that the real GitHub accepts and applies the changes, such as before a release, run the smoke test by hand:
+
+```sh
+pnpm smoke https://github.com/users/OWNER/projects/PROJECT_NUMBER
+```
+
+It adds a draft item to that project, edits it, and deletes it. It does not touch other items or your `ghp` config. If the deletion fails, it prints the item ID so you can delete the item yourself.
