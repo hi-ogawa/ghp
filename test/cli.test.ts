@@ -102,6 +102,17 @@ describe("edit", () => {
   });
 });
 
+describe("environment", () => {
+  test.each(["CLICOLOR_FORCE", "GH_FORCE_TTY"])("reads gh output with %s set", async (name) => {
+    const result = await runGhp(["add", "task"], {
+      responses: CREATE_DRAFT,
+      env: { [name]: "1" },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ id: ITEM_ID, title: "task" });
+  });
+});
+
 describe("gh failures", () => {
   test("reports an error from the API", async () => {
     const result = await runGhp(["mv", "123", "done"], {
