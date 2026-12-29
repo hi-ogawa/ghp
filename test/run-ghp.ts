@@ -4,8 +4,8 @@ import { delimiter, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { GH_LOOKUP_RESPONSES, setupGh } from "./gh.ts";
-import { type GraphqlResponse, startGraphqlServer } from "./utils/graphql-server.ts";
-import { type CommandResult, runCommand } from "./utils/run-command.ts";
+import { type GraphqlResponse, startGraphqlServer } from "./graphql-server.ts";
+import { type CommandResult, runCommand } from "./run-command.ts";
 
 const CLI = fileURLToPath(new URL("../src/bin/cli.js", import.meta.url));
 

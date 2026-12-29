@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { GraphqlResponse } from "./utils/graphql-server.ts";
+import type { GraphqlResponse } from "./graphql-server.ts";
 
 /**
  * Creates a `gh` config that sends every API request to a Unix socket, and
