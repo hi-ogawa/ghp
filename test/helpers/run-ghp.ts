@@ -37,6 +37,8 @@ export async function runGhp(
     responses?: Record<string, GraphqlResponse>;
     /** Directory with a `gh` to run in place of the installed one. */
     ghDir?: string;
+    /** Extra environment variables. */
+    env?: Record<string, string>;
   } = {},
 ): Promise<GhpResult> {
   const dir = mkdtempSync(join(tmpdir(), "ghp-test-"));
@@ -55,6 +57,7 @@ export async function runGhp(
         ...setupGh({ configDir: dir, socketPath }),
         PATH: [options.ghDir, process.env.PATH].filter(Boolean).join(delimiter),
         GHP_CONFIG: configPath,
+        ...options.env,
       },
     });
 
